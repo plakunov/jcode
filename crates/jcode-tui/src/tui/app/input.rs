@@ -801,15 +801,33 @@ pub(super) fn handle_text_paste(app: &mut App, text: String) {
     let line_count = text.lines().count().max(1);
     if line_count < 5 {
         insert_input_text(app, &text);
-    } else {
-        app.pasted_contents.push(text);
-        let placeholder = format!(
-            "[pasted {} line{}]",
-            line_count,
-            if line_count == 1 { "" } else { "s" }
-        );
-        insert_input_text(app, &placeholder);
+        return;
     }
+
+    // "Paste again to expand": if this exact text was already collapsed into
+    // a placeholder that is still present verbatim in the draft, expand it in
+    // place instead of minting a second placeholder. This mirrors the
+    // muscle-memory gesture from other paste-collapsing composers: paste
+    // once to collapse, paste the identical text again to see and edit it
+    // before sending.
+    if let Some(existing_index) = app.pasted_contents.iter().rposition(|c| c == &text)
+        && let Some(pos) = app.input.rfind(&paste_placeholder(&text))
+    {
+        let placeholder = paste_placeholder(&text);
+        app.remember_input_undo_state();
+        app.input.replace_range(pos..pos + placeholder.len(), &text);
+        app.cursor_pos = pos + text.len();
+        app.pasted_contents.remove(existing_index);
+        app.reset_tab_completion();
+        app.sync_model_picker_preview_from_input();
+        app.set_status_notice("Expanded pasted content");
+        return;
+    }
+
+    app.pasted_contents.push(text.clone());
+    let placeholder = paste_placeholder(&text);
+    insert_input_text(app, &placeholder);
+    app.set_status_notice("Paste again to expand");
 }
 
 impl App {

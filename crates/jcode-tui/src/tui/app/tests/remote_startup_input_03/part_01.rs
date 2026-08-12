@@ -402,6 +402,37 @@ fn test_multiple_pastes() {
 }
 
 #[test]
+fn test_paste_again_expands_the_placeholder_in_place() {
+    let mut app = create_test_app();
+    let big = "a\nb\nc\nd\ne".to_string();
+
+    // First paste collapses to a placeholder and remembers the content.
+    app.handle_paste(big.clone());
+    assert_eq!(app.input(), "[pasted 5 lines]");
+    assert_eq!(app.pasted_contents.len(), 1);
+
+    // Pasting the exact same text again expands the existing placeholder
+    // instead of appending a second one.
+    app.handle_paste(big.clone());
+    assert_eq!(app.input(), big);
+    assert!(app.pasted_contents.is_empty());
+    assert_eq!(app.cursor_pos, big.len());
+}
+
+#[test]
+fn test_paste_again_with_different_text_still_collapses() {
+    let mut app = create_test_app();
+    app.handle_paste("a\nb\nc\nd\ne".to_string());
+    assert_eq!(app.input(), "[pasted 5 lines]");
+
+    // A different large paste does not match the stored content, so it
+    // collapses into its own placeholder rather than expanding the first one.
+    app.handle_paste("f\ng\nh\ni\nj".to_string());
+    assert_eq!(app.input(), "[pasted 5 lines][pasted 5 lines]");
+    assert_eq!(app.pasted_contents.len(), 2);
+}
+
+#[test]
 fn test_restore_session_adds_reload_message() {
     use crate::session::Session;
 
